@@ -128,6 +128,7 @@ task prepareGitRev() {
 task assembleRelease(type: Sync) {
   description "Assemble all Solr artifacts for a release."
   dependsOn ":mavenToLocalFolder"
+  dependsOn ":solr:webapp:validateUiBundle"
 
   from(releaseChangesHtmlDir, {
     into "changes"

@@ -132,6 +132,25 @@ tasks.register('verifyUiWasm') {
 def uiFromSourceOutputDir = file("$rootDir/ui/webApp/build/dist/wasmJs/productionExecutable")
 def uiWebResourcesDir = layout.buildDirectory.dir('generated/ui-resources')
 
+// Runs tasks of the separate UI build.
+def runUiBuild = { List<String> uiTasks, List<String> arguments ->
+  def connector = GradleConnector.newConnector()
+      .forProjectDirectory(file("$rootDir/ui"))
+      .useGradleVersion(gradle.gradleVersion)
+
+  def connection = connector.connect()
+  try {
+    connection.newBuild()
+        .forTasks(uiTasks as String[])
+        .withArguments(arguments)
+        .setStandardOutput(System.out)
+        .setStandardError(System.err)
+        .run()
+  } finally {
+    connection.close()
+  }
+}
+
 // UI module lives at solr/ui — a sibling of webapp under the same root build.
 tasks.register('buildUiFromSource') {
   inputs.dir(file("$rootDir/ui/shared/src"))
@@ -148,20 +167,7 @@ tasks.register('buildUiFromSource') {
     }
   }
   doLast {
-    def connector = GradleConnector.newConnector()
-        .forProjectDirectory(file("$rootDir/ui"))
-        .useGradleVersion(gradle.gradleVersion)
-
-    def connection = connector.connect()
-    try {
-      connection.newBuild()
-          .forTasks(':webApp:wasmJsBrowserDistribution')
-          .setStandardOutput(System.out)
-          .setStandardError(System.err)
-          .run()
-    } finally {
-      connection.close()
-    }
+    runUiBuild([':webApp:wasmJsBrowserDistribution'], [])
   }
 }
 
@@ -176,6 +182,39 @@ tasks.register('prepareUiResources', Sync) {
     dependsOn tasks.named('verifyUiWasm')
     from zipTree(uiWasmZip)
     doFirst { logger.lifecycle("Solr Admin UI: using downloaded artifact for commit ${uiCommit}") }
+  }
+}
+
+// Warns by default. Pass -Pvalidation.ui.licenses.failOnError=true to fail the build instead.
+tasks.register('validateUiBundle') {
+  group = 'verification'
+  description = 'Checks that the Admin UI bundle carries the LICENSE and NOTICE files it needs.'
+  dependsOn tasks.named('prepareUiResources')
+  doLast {
+    boolean failOnError = project.findProperty('validation.ui.licenses.failOnError') == 'true'
+    File bundle = uiWebResourcesDir.get().asFile
+
+    def problems = ['LICENSE', 'NOTICE'].findAll { !new File(bundle, it).isFile() }.collect { "no ${it} file" }
+    File license = new File(bundle, 'LICENSE')
+    if (license.isFile()) {
+      license.getText('UTF-8').findAll(/licenses\/[\w.@-]+\.txt/).unique()
+          .findAll { !new File(bundle, it).isFile() }
+          .each { problems << "LICENSE points to missing ${it}" }
+    }
+
+    // A source build can also be checked against its dependency list.
+    if (buildFromSource) {
+      runUiBuild([':webApp:validateBundleLicenses'],
+          ["-Pvalidation.ui.licenses.failOnError=${failOnError}".toString()])
+    }
+
+    if (problems) {
+      def message = "Admin UI bundle in ${bundle}:\n  - " + problems.join('\n  - ')
+      if (failOnError) {
+        throw new GradleException(message)
+      }
+      logger.warn("WARNING: ${message}")
+    }
   }
 }
 

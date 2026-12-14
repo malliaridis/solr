@@ -1,0 +1,66 @@
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Everything redistributed in the Admin UI wasmJs bundle. Checked by
+# `./gradlew -p ui :webApp:validateBundleLicenses`.
+#
+# Format: <component> <license-type> <matcher>...
+#
+# Each component needs <component>-LICENSE-<type>.txt in this directory, and
+# <component>-NOTICE.txt unless its license type makes that optional. Copy the
+# texts from the upstream project at the shipped version.
+#
+# Matchers:
+#   maven:<group>:<artifact>   dependency of the wasmJs runtime classpath, * is a wildcard
+#   npm:<package>              package found in the webpack source map
+#   file:<path>                file in the distribution, * is a wildcard
+#   native:skiko@<version>     code linked into the Skia binary of that Skiko version
+
+# Kotlin libraries
+kotlin              ASL       maven:org.jetbrains.kotlin:*
+kotlinx             ASL       maven:org.jetbrains.kotlinx:*
+compose             ASL       maven:org.jetbrains.compose*:*
+jetbrains-androidx  ASL       maven:org.jetbrains.androidx*:*
+androidx            ASL       maven:androidx.*:*
+ktor                ASL       maven:io.ktor:*
+okio                ASL       maven:com.squareup.okio:*
+kotlin-logging      ASL       maven:io.github.oshai:*
+skiko               ASL       maven:org.jetbrains.skiko:*
+
+# JavaScript
+js-joda             BSD       npm:@js-joda/core
+webpack             MIT       npm:webpack
+
+# Native code and fonts inside the Skia binary. Review this block on every Skiko upgrade.
+skia                BSD       native:skiko@0.150.1
+skcms               BSD       native:skiko@0.150.1
+freetype            BSD_LIKE  native:skiko@0.150.1
+harfbuzz            MIT       native:skiko@0.150.1
+icu                 BSD_LIKE  native:skiko@0.150.1
+libjpeg-turbo       COMPOUND  native:skiko@0.150.1
+libpng              BSD_LIKE  native:skiko@0.150.1
+zlib                BSD_LIKE  native:skiko@0.150.1
+libwebp             BSD       native:skiko@0.150.1
+expat               MIT       native:skiko@0.150.1
+wuffs               ASL       native:skiko@0.150.1
+brotli              MIT       native:skiko@0.150.1
+roboto              ASL       native:skiko@0.150.1
+# Added by the Emscripten toolchain. Inferred, confirm against the Skiko build.
+emscripten          MIT       native:skiko@0.150.1
+musl                MIT       native:skiko@0.150.1
+llvm-runtimes       BSD_LIKE  native:skiko@0.150.1
+
+# Assets. These appear to be Google Material Symbols, confirm their origin.
+material-symbols    ASL       file:composeResources/*/drawable/*.xml

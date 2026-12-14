@@ -96,3 +96,5 @@ tasks.register("checksumWasmDist") {
     checksumFile.get().writeText(checksum)
   }
 }
+
+apply(from = "bundle-licenses.gradle")

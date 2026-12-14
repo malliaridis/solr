@@ -64,3 +64,17 @@ Various references are included in the webapp for already migrated pages.
 > discouraged.
 >
 > Consider one of the above options instead.
+
+## Licenses
+
+The wasmJs distribution is redistributed in Solr's binary release, so it carries its own `LICENSE`,
+`NOTICE` and `licenses/` directory. When you add a dependency or upgrade Skiko, update
+`webApp/licenses/bundle-components.txt` and run:
+
+```bash
+./gradlew -p ui :webApp:validateBundleLicenses
+```
+
+`assembleRelease` checks the bundle too and warns about gaps. Pass
+`-Pvalidation.ui.licenses.failOnError=true` to fail instead.
+

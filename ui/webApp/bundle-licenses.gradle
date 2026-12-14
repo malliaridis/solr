@@ -1,0 +1,188 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// LICENSE and NOTICE handling for the wasmJs distribution, which is redistributed inside Solr's
+// binary release. Components are listed in licenses/bundle-components.txt. File names and license
+// types follow gradle/validation/jar-checks.gradle.
+
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+def licensesDir = file('licenses')
+def manifestFile = new File(licensesDir, 'bundle-components.txt')
+def solrLicense = rootProject.file('../LICENSE.txt')
+def solrNotice = rootProject.file('../NOTICE.txt')
+def generatedDir = layout.buildDirectory.dir('generated/bundle-licenses')
+def distributionDir = layout.buildDirectory.dir('dist/wasmJs/productionExecutable')
+
+def licenseTypes = ['ASL', 'BSD', 'BSD_LIKE', 'CDDL', 'CPL', 'EPL', 'MIT', 'MPL', 'PD', 'SUN', 'COMPOUND']
+def noticeOptional = ['CDDL', 'EPL', 'MIT', 'MPL', 'PD', 'SUN']
+
+def readComponents = {
+  manifestFile.readLines('UTF-8')*.trim().findAll { it && !it.startsWith('#') }.collect { line ->
+    def fields = line.split(/\s+/) as List
+    if (fields.size() < 3) {
+      throw new GradleException("Expected '<name> <license-type> <matcher>...' in ${manifestFile}: ${line}")
+    }
+    [name: fields[0], type: fields[1], matchers: fields.drop(2)]
+  }
+}
+def licenseFileName = { component -> "${component.name}-LICENSE-${component.type}.txt".toString() }
+def noticeFileName = { component -> "${component.name}-NOTICE.txt".toString() }
+
+def generateBundleLicenses = tasks.register('generateBundleLicenses') {
+  description = 'Assembles the LICENSE and NOTICE files shipped with the wasmJs distribution.'
+  inputs.dir(licensesDir)
+  inputs.files(solrLicense, solrNotice)
+  outputs.dir(generatedDir)
+  doLast {
+    def out = generatedDir.get().asFile
+    project.delete(out)
+    def outLicenses = new File(out, 'licenses')
+    outLicenses.mkdirs()
+    def components = readComponents()
+
+    // The Apache License text is everything above the first third-party section of Solr's LICENSE.
+    def apacheLicense = solrLicense.readLines('UTF-8').takeWhile { !it.startsWith('=====') }.join('\n')
+    // Every component is listed, even when its license file is still missing, so that the
+    // dangling pointer is detected by validation.
+    def license = new StringBuilder(apacheLicense.trim())
+    license << '\n\n' << ('=' * 74) << '\n'
+    license << 'The Solr Admin UI bundle also contains the following third-party components.\n\n'
+    components.each { license << "  - ${it.name} (${it.type}): licenses/${licenseFileName(it)}\n" }
+    new File(out, 'LICENSE').setText(license.toString(), 'UTF-8')
+
+    def year = (solrNotice.getText('UTF-8') =~ /Copyright 2006-(\d{4})/)[0][1]
+    def notice = new StringBuilder("""Apache Solr Admin UI
+Copyright 2006-${year} The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+""")
+    components.each { component ->
+      def licenseFile = new File(licensesDir, licenseFileName(component))
+      if (licenseFile.isFile()) {
+        new File(outLicenses, licenseFile.name).bytes = licenseFile.bytes
+      }
+      def noticeFile = new File(licensesDir, noticeFileName(component))
+      if (noticeFile.isFile()) {
+        notice << '\n' << ('-' * 74) << '\n' << noticeFile.getText('UTF-8').trim() << '\n'
+      }
+    }
+    new File(out, 'NOTICE').setText(notice.toString(), 'UTF-8')
+  }
+}
+
+kotlin.sourceSets.wasmJsMain.resources.srcDir(generateBundleLicenses)
+
+tasks.register('validateBundleLicenses') {
+  group = 'verification'
+  description = 'Checks that everything in the wasmJs distribution has LICENSE and NOTICE coverage.'
+  dependsOn 'wasmJsBrowserDistribution'
+  doLast {
+    def components = readComponents()
+    def dist = distributionDir.get().asFile
+    def errors = []
+
+    def modules = configurations.wasmJsRuntimeClasspath.incoming.artifacts.artifacts
+        .collect { it.id.componentIdentifier }
+        .findAll { it instanceof ModuleComponentIdentifier }
+    def distFiles = fileTree(dist).files.collect { dist.toPath().relativize(it.toPath()).toString().replace('\\', '/') }
+
+    // What webpack put into the JavaScript bundle, taken from its source maps.
+    def sourceMaps = distFiles.findAll { it.endsWith('.js.map') }
+    if (!sourceMaps) {
+      errors << 'no JavaScript source map in the distribution, cannot tell which npm packages it contains'
+    }
+    def npmPackages = sourceMaps.collectMany { map ->
+      new groovy.json.JsonSlurper().parse(new File(dist, map), 'UTF-8').sources.collectMany { String source ->
+        if (source.contains('webpack/runtime/')) {
+          return ['webpack']
+        }
+        def path = source.split('node_modules/')
+        if (path.size() < 2) {
+          return []
+        }
+        def segments = path.last().split('/')
+        [path.last().startsWith('@') ? "${segments[0]}/${segments[1]}".toString() : segments[0]]
+      }
+    }.toSet()
+
+    def found = [
+        maven: modules.collect { "${it.group}:${it.module}".toString() }.toSet(),
+        npm  : npmPackages,
+        file : distFiles.toSet()
+    ]
+    def covered = [maven: [] as Set, npm: [] as Set, file: [] as Set]
+    def skikoVersions = modules.findAll { it.group == 'org.jetbrains.skiko' }*.version.toSet()
+
+    components.each { component ->
+      if (!(component.type in licenseTypes)) {
+        errors << "${component.name}: unknown license type '${component.type}', expected one of ${licenseTypes}"
+      }
+      component.matchers.each { String matcher ->
+        def (kind, pattern) = matcher.split(':', 2) as List
+        if (kind == 'native') {
+          // Code statically linked into a binary cannot be detected, so it is pinned to a
+          // reviewed version of the artifact that carries it.
+          def (carrier, reviewed) = pattern.split('@', 2) as List
+          if (carrier != 'skiko' || skikoVersions != [reviewed] as Set) {
+            errors << "${component.name}: reviewed for ${pattern}, but the build uses skiko ${skikoVersions}; " +
+                'review the native code of that version and update the manifest'
+          }
+        } else if (kind in found.keySet()) {
+          def regex = pattern.split(/\*/, -1).collect { java.util.regex.Pattern.quote(it) }.join('.*')
+          def matches = found[kind].findAll { it ==~ regex }
+          if (!matches) {
+            errors << "${component.name}: stale matcher '${matcher}', nothing in the bundle matches it"
+          }
+          covered[kind].addAll(matches)
+        } else {
+          errors << "${component.name}: unknown matcher '${matcher}'"
+        }
+      }
+      if (!new File(licensesDir, licenseFileName(component)).isFile()) {
+        errors << "${component.name}: missing licenses/${licenseFileName(component)}"
+      }
+      if (!(component.type in noticeOptional) && !new File(licensesDir, noticeFileName(component)).isFile()) {
+        errors << "${component.name}: missing licenses/${noticeFileName(component)}"
+      }
+    }
+
+    (found.maven - covered.maven).sort().each { errors << "dependency not listed in the manifest: ${it}" }
+    (found.npm - covered.npm).sort().each { errors << "npm package not listed in the manifest: ${it}" }
+
+    def expected = (components.collectMany { [licenseFileName(it), noticeFileName(it)] } + manifestFile.name).toSet()
+    licensesDir.listFiles().findAll { !(it.name in expected) }.sort().each {
+      errors << "licenses/${it.name} does not belong to any listed component"
+    }
+    ['LICENSE', 'NOTICE'].each {
+      if (!new File(dist, it).isFile()) {
+        errors << "the distribution has no ${it} file"
+      }
+    }
+
+    if (errors) {
+      def message = "Admin UI bundle license validation found ${errors.size()} problem(s):\n  - " +
+          errors.join('\n  - ')
+      if (project.findProperty('validation.ui.licenses.failOnError') == 'false') {
+        logger.warn("WARNING: ${message}")
+      } else {
+        throw new GradleException(message)
+      }
+    }
+  }
+}
