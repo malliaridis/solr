@@ -16,11 +16,13 @@
 # Everything redistributed in the Admin UI wasmJs bundle. Checked by
 # `./gradlew -p ui :webApp:validateBundleLicenses`.
 #
-# Format: <component> <license-type> <matcher>...
+# Format: <component> <license-type> <matcher>... [notice]
 #
-# Each component needs <component>-LICENSE-<type>.txt in this directory, and
-# <component>-NOTICE.txt unless its license type makes that optional. Copy the
-# texts from the upstream project at the shipped version.
+# Each component needs <component>-LICENSE-<type>.txt in this directory. Add
+# 'notice' if it also needs <component>-NOTICE.txt, which is the case when the
+# upstream project ships a NOTICE file or the license requires a statement such
+# as a credit line. Nothing else belongs in NOTICE. Copy the texts from the
+# upstream project at the shipped version.
 #
 # Matchers:
 #   maven:<group>:<artifact>   dependency of the wasmJs runtime classpath, * is a wildcard
@@ -30,14 +32,14 @@
 
 # Kotlin libraries
 kotlin              ASL       maven:org.jetbrains.kotlin:*
-kotlinx             ASL       maven:org.jetbrains.kotlinx:*
+kotlinx             ASL       maven:org.jetbrains.kotlinx:*  notice
 compose             ASL       maven:org.jetbrains.compose*:*
 jetbrains-androidx  ASL       maven:org.jetbrains.androidx*:*
 androidx            ASL       maven:androidx.*:*
 ktor                ASL       maven:io.ktor:*
 okio                ASL       maven:com.squareup.okio:*
 kotlin-logging      ASL       maven:io.github.oshai:*
-skiko               ASL       maven:org.jetbrains.skiko:*
+skiko               ASL       maven:org.jetbrains.skiko:*  notice
 
 # JavaScript
 js-joda             BSD       npm:@js-joda/core
@@ -46,10 +48,10 @@ webpack             MIT       npm:webpack
 # Native code and fonts inside the Skia binary. Review this block on every Skiko upgrade.
 skia                BSD       native:skiko@0.150.1
 skcms               BSD       native:skiko@0.150.1
-freetype            BSD_LIKE  native:skiko@0.150.1
+freetype            BSD_LIKE  native:skiko@0.150.1  notice
 harfbuzz            MIT       native:skiko@0.150.1
 icu                 BSD_LIKE  native:skiko@0.150.1
-libjpeg-turbo       COMPOUND  native:skiko@0.150.1
+libjpeg-turbo       COMPOUND  native:skiko@0.150.1  notice
 libpng              BSD_LIKE  native:skiko@0.150.1
 zlib                BSD_LIKE  native:skiko@0.150.1
 libwebp             BSD       native:skiko@0.150.1
@@ -62,5 +64,5 @@ emscripten          MIT       native:skiko@0.150.1
 musl                MIT       native:skiko@0.150.1
 llvm-runtimes       BSD_LIKE  native:skiko@0.150.1
 
-# Assets. These appear to be Google Material Symbols, confirm their origin.
+# Assets: Google Material Symbols
 material-symbols    ASL       file:composeResources/*/drawable/*.xml

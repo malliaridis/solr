@@ -17,7 +17,9 @@
 
 // LICENSE and NOTICE handling for the wasmJs distribution, which is redistributed inside Solr's
 // binary release. Components are listed in licenses/bundle-components.txt. File names and license
-// types follow gradle/validation/jar-checks.gradle.
+// types follow gradle/validation/jar-checks.gradle, but a NOTICE file is only expected where the
+// manifest asks for one: https://infra.apache.org/licensing-howto.html says to add nothing to
+// NOTICE that is not legally required.
 
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -29,15 +31,15 @@ def generatedDir = layout.buildDirectory.dir('generated/bundle-licenses')
 def distributionDir = layout.buildDirectory.dir('dist/wasmJs/productionExecutable')
 
 def licenseTypes = ['ASL', 'BSD', 'BSD_LIKE', 'CDDL', 'CPL', 'EPL', 'MIT', 'MPL', 'PD', 'SUN', 'COMPOUND']
-def noticeOptional = ['CDDL', 'EPL', 'MIT', 'MPL', 'PD', 'SUN']
 
 def readComponents = {
   manifestFile.readLines('UTF-8')*.trim().findAll { it && !it.startsWith('#') }.collect { line ->
     def fields = line.split(/\s+/) as List
-    if (fields.size() < 3) {
+    def matchers = fields.drop(2) - 'notice'
+    if (!matchers) {
       throw new GradleException("Expected '<name> <license-type> <matcher>...' in ${manifestFile}: ${line}")
     }
-    [name: fields[0], type: fields[1], matchers: fields.drop(2)]
+    [name: fields[0], type: fields[1], matchers: matchers, requiresNotice: 'notice' in fields.drop(2)]
   }
 }
 def licenseFileName = { component -> "${component.name}-LICENSE-${component.type}.txt".toString() }
@@ -157,7 +159,7 @@ tasks.register('validateBundleLicenses') {
       if (!new File(licensesDir, licenseFileName(component)).isFile()) {
         errors << "${component.name}: missing licenses/${licenseFileName(component)}"
       }
-      if (!(component.type in noticeOptional) && !new File(licensesDir, noticeFileName(component)).isFile()) {
+      if (component.requiresNotice && !new File(licensesDir, noticeFileName(component)).isFile()) {
         errors << "${component.name}: missing licenses/${noticeFileName(component)}"
       }
     }
